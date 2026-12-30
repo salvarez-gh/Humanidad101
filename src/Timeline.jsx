@@ -91,6 +91,27 @@ const T = {
 
 
 // ══════════════════════════════════════════════════════════════════
+//  CONFIGURACIÓN DEL PLANETA DE BISMUTO (Q12)
+//  Todo lo que probablemente quieras ajustar vive aquí, no dentro de paint().
+// ══════════════════════════════════════════════════════════════════
+const BIS = {
+  // ── Estrella supermasiva ──
+  STAR_RGB:     [90, 150, 255],  // Color base de la gigante azul (R, G, B). Para una roja real tipo UV Scuti: [255, 90, 60]
+  STAR_R_START: 0.05,            // Radio inicial, como fracción de la ALTURA de pantalla (5%)
+  STAR_R_END:   0.30,            // Radio hacia el que tiende (30% de la altura). Nunca lo alcanza del todo
+  APPROACH_TAU: 9000,            // Frames para recorrer la MITAD del camino (60 fps → 9000 = 2,5 minutos). Más alto = más lento
+
+  // ── Planeta ──
+  SAT_START:    38,              // Saturación (%) del tornasol al inicio
+  SAT_END:      12,              // Saturación (%) final: el color se apaga a medida que la estrella se acerca
+
+  // ── Pulso artificial (la máquina autorreplicante borrando sus huellas) ──
+  PULSE_ENABLED: true,           // false para desactivar el anillo gris que recorre el planeta
+  PULSE_PERIOD:  1500,           // Frames entre pulsos (1500 = 25 s)
+}
+
+
+// ══════════════════════════════════════════════════════════════════
 //  IDENTIDADES DE CUADRANTE (QM)
 //  ══════════════════════════════════════════════════════════════════
 const QM = {
@@ -145,6 +166,193 @@ const QM = {
         ctx.arc(px, py, .5, 0, Math.PI * 2)
         ctx.fillStyle = `rgba(255,200,60,${a})`
         ctx.fill()
+      }
+    }
+  },
+  // ── Q12: EL PLANETA DE BISMUTO (Bis83) ─────────────────────────
+  q12: {
+    color:     '#C9B6C4',          // Gris perlado rosado: bismuto apagado (ningún otro cuadrante usa rosa)
+    colorSoft: '#4a3f4a',          // Versión oscura del color
+    name:      'El Planeta de Bismuto',
+
+    paint: (ctx, w, h, t) => {
+      ctx.clearRect(0, 0, w, h)    // Limpia el frame anterior
+
+      // ── 1. PROGRESO DEL ACERCAMIENTO ─────────────────────────────
+      // Curva hiperbólica: sube rápido al principio y se frena, pero NUNCA llega a 1.
+      // Es el "acercamiento incesante": la estrella siempre está un poco más cerca.
+      const p = 1 - 1 / (1 + t / BIS.APPROACH_TAU)
+
+      // ── 2. FONDO: vacío interestelar casi negro ──────────────────
+      const bg = ctx.createLinearGradient(0, 0, 0, h)     // Degradado vertical
+      bg.addColorStop(0, 'rgba(2,3,9,1)')                 // Arriba: negro azulado
+      bg.addColorStop(1, 'rgba(5,4,8,1)')                 // Abajo: negro cálido
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, w, h)
+
+      // ── 3. ESTRELLAS DE FONDO (el planeta errante deriva por el vacío) ──
+      for (let i = 0; i < 220; i++) {
+        const speed = .012 * (.4 + (i % 5) * .3)                       // Velocidad distinta por estrella (efecto de paralaje)
+        const px = (((i * 173.7 - t * speed) % w) + w) % w             // X: deriva lenta hacia la izquierda
+        const py = (i * 97.3) % h                                      // Y: posición fija determinista
+        const a  = .05 + .28 * Math.abs(Math.sin(i * .6 + t * .0004))  // Parpadeo suave
+        const r  = .25 + (i % 4) * .22                                 // Radio entre 0.25 y 0.91 px
+        ctx.beginPath()
+        ctx.arc(px, py, r, 0, Math.PI * 2)
+        ctx.fillStyle = `rgba(205,218,255,${a})`                       // Blanco azulado
+        ctx.fill()
+      }
+
+      // ── 4. GEOMETRÍA DE LA ESCENA ────────────────────────────────
+      const pr    = Math.max(w * .6, h * .95)   // Radio del planeta (enorme: solo se ve su cúpula superior)
+      const cx    = w * .56                     // Centro X del planeta
+      const topY  = h * .68                     // Altura del punto más alto del planeta (el "horizonte")
+      const cy    = topY + pr                   // Centro Y: bajo la pantalla, así solo asoma la cúpula
+      const depth = (h - topY) * 1.15           // Alto visible de la cúpula (+15% de margen)
+
+      // Estrella: parte arriba a la izquierda y se desplaza hacia el planeta
+      const sx   = w * (.10 + (.34 - .10) * p)  // X de la estrella: de 10% a 34% del ancho
+      const sy   = h * (.10 + (.34 - .10) * p)  // Y de la estrella: de 10% a 34% del alto
+      const sRad = h * (BIS.STAR_R_START + (BIS.STAR_R_END - BIS.STAR_R_START) * p)  // Radio actual
+      const [R, G, B] = BIS.STAR_RGB            // Color de la estrella
+
+      // Dirección de la luz: del centro del planeta hacia la estrella (vector unitario)
+      const dx = sx - cx, dy = sy - cy
+      const dl = Math.hypot(dx, dy) || 1
+      const lx = dx / dl, ly = dy / dl
+
+      // ── 5. ESTRELLA SUPERMASIVA ──────────────────────────────────
+      const breathe = 1 + .02 * Math.sin(t * .01)           // Respiración sutil de la corona
+
+      // 5a. Corona exterior (halo grande y tenue)
+      const corona = ctx.createRadialGradient(sx, sy, sRad * .6, sx, sy, sRad * 3.2 * breathe)
+      corona.addColorStop(0,  `rgba(${R},${G},${B},${.28 + .14 * p})`)   // Más intensa mientras más cerca
+      corona.addColorStop(.4, `rgba(${R},${G},${B},${.08 + .06 * p})`)
+      corona.addColorStop(1,  `rgba(${R},${G},${B},0)`)
+      ctx.fillStyle = corona
+      ctx.fillRect(0, 0, w, h)
+
+      // 5b. Cuerpo de la estrella
+      const body = ctx.createRadialGradient(sx, sy, 0, sx, sy, sRad)
+      body.addColorStop(0,   'rgba(235,245,255,0.95)')       // Núcleo casi blanco
+      body.addColorStop(.55, `rgba(${R},${G},${B},0.90)`)    // Cuerpo azul
+      body.addColorStop(.88, `rgba(${R},${G},${B},0.50)`)    // Borde
+      body.addColorStop(1,   `rgba(${R},${G},${B},0)`)       // Se desvanece (sin borde duro)
+      ctx.fillStyle = body
+      ctx.fillRect(sx - sRad, sy - sRad, sRad * 2, sRad * 2)
+
+      // 5c. Celdas convectivas: manchas claras que giran sobre la superficie
+      for (let i = 0; i < 18; i++) {
+        const ang = i * 2.4 + t * .0008                                  // Ángulo + giro lento
+        const rad = sRad * (.12 + ((i * 37) % 70) / 100 * .62)           // Distancia al centro
+        ctx.beginPath()
+        ctx.arc(sx + Math.cos(ang) * rad, sy + Math.sin(ang) * rad, sRad * (.05 + (i % 3) * .03), 0, Math.PI * 2)
+        ctx.fillStyle = 'rgba(255,255,255,0.05)'
+        ctx.fill()
+      }
+
+      // ── 6. HALO ATMOSFÉRICO (anillo difuso fuera del planeta) ────
+      const halo = ctx.createRadialGradient(cx, cy, pr * .99, cx, cy, pr * 1.07)
+      halo.addColorStop(0, 'rgba(185,175,205,0.14)')         // Gris lila pegado al borde
+      halo.addColorStop(1, 'rgba(185,175,205,0)')            // Se disipa hacia afuera
+      ctx.fillStyle = halo
+      ctx.fillRect(0, 0, w, h)
+
+      // ── 7. EL PLANETA (todo se recorta al círculo) ───────────────
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(cx, cy, pr, 0, Math.PI * 2)
+      ctx.clip()                                             // A partir de aquí solo se pinta dentro del planeta
+
+      // 7a. Base: bismuto gris metálico oscuro
+      const base = ctx.createRadialGradient(cx + lx * pr * .5, cy + ly * pr * .5, pr * .1, cx, cy, pr)
+      base.addColorStop(0, 'hsl(285,6%,30%)')                // Zona iluminada
+      base.addColorStop(1, 'hsl(260,8%,6%)')                 // Zona en sombra
+      ctx.fillStyle = base
+      ctx.fillRect(0, topY - 4, w, h - topY + 4)
+
+      // 7b. Bandas tornasol (película delgada de óxido de bismuto)
+      const sat   = BIS.SAT_START + (BIS.SAT_END - BIS.SAT_START) * p   // Saturación actual: se apaga con p
+      const BANDS = 46
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      for (let b = 0; b < BANDS; b++) {
+        const k  = b / BANDS                                              // 0 = borde superior, 1 = parte baja
+        const yb = topY - depth * .04 + k * depth                         // Altura base de esta banda
+        // Matiz: dorado → rosa → magenta → violeta → azul → verde, con ondulación y deriva lenta
+        const hue   = (((48 - k * 260 + 40 * Math.sin(b * 1.7) + t * .01) % 360) + 360) % 360
+        const light = 52 - k * 22 + 6 * Math.sin(b * .9 + t * .003)       // Más claro arriba (borde iluminado)
+        const alpha = .16 + .10 * Math.sin(b * 2.3 + t * .002)
+        ctx.beginPath()
+        for (let x = -40; x <= w + 40; x += 24) {
+          // Tres ondas superpuestas: dan el aspecto de remolinos
+          const y = yb
+            + Math.sin(x * .004  + b * .7  + t * .0015) * depth * .045
+            + Math.sin(x * .011  - b * 1.3 - t * .0022) * depth * .020
+            + Math.sin(x * .0023 + b * .4  + t * .0006) * depth * .060 * k
+          if (x === -40) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+        }
+        ctx.strokeStyle = `hsla(${hue},${sat}%,${light}%,${alpha})`
+        ctx.lineWidth   = depth / BANDS * 2.6                             // Se solapan para fundirse entre sí
+        ctx.stroke()
+      }
+
+      // 7c. Hilos finos de interferencia (dan el marmoleado de la burbuja)
+      for (let b = 0; b < 18; b++) {
+        const k  = b / 18
+        const yb = topY + k * depth * 1.05
+        const hue = (((300 - k * 200 + t * .015 + b * 23) % 360) + 360) % 360
+        ctx.beginPath()
+        for (let x = -40; x <= w + 40; x += 24) {
+          const y = yb
+            + Math.sin(x * .007  + b * 1.9 - t * .0018) * depth * .05
+            + Math.sin(x * .0021 + b       - t * .0009) * depth * .07
+          if (x === -40) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+        }
+        ctx.strokeStyle = `hsla(${hue},${sat + 6}%,62%,.10)`
+        ctx.lineWidth = 1.2
+        ctx.stroke()
+      }
+
+      // 7d. Reflejo de la estrella sobre la superficie (como el brillo de una burbuja)
+      const spec = ctx.createRadialGradient(cx + lx * pr, cy + ly * pr, 0, cx + lx * pr, cy + ly * pr, pr * .35)
+      spec.addColorStop(0, `rgba(${R},${G},${B},${.12 + .20 * p})`)       // Crece con el acercamiento
+      spec.addColorStop(1, `rgba(${R},${G},${B},0)`)
+      ctx.fillStyle = spec
+      ctx.fillRect(0, topY - 4, w, h - topY + 4)
+
+      // 7e. Sombra hacia abajo (la cúpula se oscurece al alejarse del borde)
+      const shade = ctx.createLinearGradient(cx + lx * pr * .2, topY, cx - lx * pr * .2, topY + depth)
+      shade.addColorStop(0, 'rgba(0,0,0,0)')
+      shade.addColorStop(1, 'rgba(0,0,0,0.78)')
+      ctx.fillStyle = shade
+      ctx.fillRect(0, topY - 4, w, h - topY + 4)
+
+      ctx.restore()                                                         // Termina el recorte circular
+
+      // ── 8. BORDE LUMINOSO (el filo de la burbuja, lado de la estrella más brillante) ──
+      ctx.save()
+      const tint = `${(R + 255) >> 1},${(G + 255) >> 1},${(B + 255) >> 1}`  // Color de la estrella mezclado con blanco
+      const rim  = ctx.createLinearGradient(0, 0, w, 0)                     // Izquierda (hacia la estrella) → derecha
+      rim.addColorStop(0, `rgba(${tint},${.35 + .35 * p})`)
+      rim.addColorStop(1, `rgba(${tint},.12)`)
+      ctx.beginPath()
+      ctx.arc(cx, cy, pr - 1, 0, Math.PI * 2)
+      ctx.strokeStyle = rim
+      ctx.lineWidth   = 2.2
+      ctx.shadowBlur  = 18                                                  // Resplandor alrededor del filo
+      ctx.shadowColor = `rgba(${R},${G},${B},.55)`
+      ctx.stroke()
+      ctx.restore()                                                         // Restaura (apaga shadowBlur)
+
+      // ── 9. PULSO ARTIFICIAL (la máquina borrando sus huellas) ────
+      if (BIS.PULSE_ENABLED) {
+        const phase = (t % BIS.PULSE_PERIOD) / BIS.PULSE_PERIOD             // 0 → 1 en cada ciclo
+        ctx.beginPath()
+        ctx.arc(cx, cy, pr * (1 + .5 * phase), 0, Math.PI * 2)              // Anillo que se expande desde la superficie
+        ctx.strokeStyle = `rgba(200,200,215,${(1 - phase) * .10})`          // Gris pálido que se desvanece
+        ctx.lineWidth   = 1.5 + phase * 6                                   // Se ensancha al expandirse
+        ctx.stroke()
       }
     }
   },
